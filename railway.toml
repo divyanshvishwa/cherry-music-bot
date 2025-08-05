@@ -1,0 +1,8 @@
+[build]
+builder = "Nixpacks"
+
+[variables]
+PATH = "/nix/store/ffmpeg/bin:${PATH}"
+
+[packages]
+ffmpeg = "*"
