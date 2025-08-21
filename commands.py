@@ -13,13 +13,13 @@ class MusicCommands(commands.Cog):
         if ctx.author.voice is None:
             await ctx.send("You are not connected to a voice channel!")
             return
-        
+
         channel = ctx.author.voice.channel
         if ctx.voice_client is not None:
             await ctx.voice_client.move_to(channel)
         else:
             await channel.connect()
-        
+
         self.music_player.voice_client = ctx.voice_client
         self.music_player.set_loop(self.bot.loop)
         await ctx.send(f"Joined {channel.name}")
@@ -29,17 +29,16 @@ class MusicCommands(commands.Cog):
         if ctx.author.voice is None:
             await ctx.send("You are not connected to a voice channel!")
             return
-        
-        # Join voice channel if not already connected
+
         if ctx.voice_client is None:
             channel = ctx.author.voice.channel
-            await channel.connect()
-            self.music_player.voice_client = ctx.voice_client
+            voice_client = await channel.connect()  # ✅ FIXED: capture the connected client
+            self.music_player.voice_client = voice_client
             self.music_player.set_loop(self.bot.loop)
-        
+
         try:
             song_data = await self.music_player.add_to_queue(ctx, query)
-            
+
             embed = EmbedBuilder.create_song_embed(
                 title="🎵 Added to Queue",
                 description=f"**{song_data['title']}**",
@@ -48,10 +47,9 @@ class MusicCommands(commands.Cog):
                 duration=song_data['duration'],
                 position=len(self.music_player.queue)
             )
-            
+
             await ctx.send(embed=embed)
-            
-            # Start playing if not already playing
+
             if not self.music_player.is_playing:
                 next_song = await self.music_player.play_next(ctx)
                 if next_song:
@@ -63,7 +61,7 @@ class MusicCommands(commands.Cog):
                         duration=next_song['duration']
                     )
                     await ctx.send(embed=embed)
-                
+
         except Exception as e:
             await ctx.send(f"Error playing song: {str(e)}")
 
@@ -86,7 +84,7 @@ class MusicCommands(commands.Cog):
         if ctx.voice_client is None:
             await ctx.send("I'm not connected to a voice channel!")
             return
-        
+
         self.music_player.stop()
         await ctx.send("⏹️ Stopped playing and cleared the queue")
 
@@ -94,17 +92,18 @@ class MusicCommands(commands.Cog):
     async def skip(self, ctx):
         if self.music_player.skip():
             await ctx.send("⏭️ Skipped the current song")
+            await self.music_player.play_next(ctx)
         else:
             await ctx.send("Nothing is currently playing!")
 
     @commands.command(name='queue', help='Show the current queue')
     async def queue(self, ctx):
         queue_info = self.music_player.get_queue_info()
-        
+
         if not queue_info['queue'] and not queue_info['current_song']:
             await ctx.send("The queue is empty!")
             return
-        
+
         embed = EmbedBuilder.create_queue_embed(queue_info)
         await ctx.send(embed=embed)
 
@@ -113,7 +112,7 @@ class MusicCommands(commands.Cog):
         if ctx.voice_client is None:
             await ctx.send("I'm not connected to a voice channel!")
             return
-        
+
         await ctx.voice_client.disconnect()
         self.music_player.voice_client = None
         self.music_player.stop()
@@ -124,11 +123,11 @@ class MusicCommands(commands.Cog):
         if ctx.voice_client is None:
             await ctx.send("I'm not connected to a voice channel!")
             return
-        
+
         if not ValidationUtils.validate_volume(volume):
             await ctx.send("Volume must be between 0 and 100!")
             return
-        
+
         self.music_player.set_volume(volume)
         await ctx.send(f"🔊 Volume set to {volume}%")
 
@@ -144,10 +143,25 @@ class MusicCommands(commands.Cog):
         else:
             await ctx.send("The queue is empty!")
 
+    @commands.command(name='nowplaying', help='Show the currently playing song')
+    async def nowplaying(self, ctx):
+        song = self.music_player.current_song
+        if song:
+            embed = EmbedBuilder.create_song_embed(
+                title="🎵 Now Playing",
+                description=f"**{song['title']}**",
+                color=discord.Color.blue(),
+                thumbnail=song['thumbnail'],
+                duration=song['duration']
+            )
+            await ctx.send(embed=embed)
+        else:
+            await ctx.send("Nothing is currently playing!")
+
     @commands.command(name='musichelp', help='Show all available commands')
     async def help_command(self, ctx):
         embed = EmbedBuilder.create_help_embed()
         await ctx.send(embed=embed)
 
 async def setup(bot):
-    await bot.add_cog(MusicCommands(bot)) 
+    await bot.add_cog(MusicCommands(bot))
